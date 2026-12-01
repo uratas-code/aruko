@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="あるこ！">
+<meta name="theme-color" content="#000000">
+<title>あるこ！ 歩数計</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 子どものころのRPGの冒険気分。短いひらがなで語りかける
+   IDEA: 歩数計そのものを、古いRPGのステータス画面とメッセージ窓にする
+   PICTURE: 草原の道を、勇者のドット絵が達成率ぶんだけゴールの旗へ進む
+   COLOUR and TYPE: 黒地と白い枠線、金の数字、草の緑。DotGothic16 だけ、4サイズ
+   LAYOUT: スマホ1列。ステータス→草原→数値→メッセージ→操作、下にコマンド欄 */
+:root{color-scheme:dark;--gold:#F8D030;--green:#58D858;--blue:#6878F8;--red:#E04040;--dim:#9A9A9A}
+*{box-sizing:border-box;min-width:0}
+html,body{background:#000}
+body{margin:0;color:#fff;font:18px/1.6 'DotGothic16','Hiragino Maru Gothic ProN',monospace;overflow-x:clip;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.app{max-width:440px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 110px);display:flex;flex-direction:column;gap:12px}
+.win{border:4px solid #fff;border-radius:10px;background:#000;padding:12px 14px}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.gold{color:var(--gold)}.dim{color:var(--dim)}
+.big{font-size:clamp(36px,12vw,46px);line-height:1;color:var(--gold)}
+.s14{font-size:14px}.s16{font-size:16px}.s22{font-size:22px}
+.gauge{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:3px;border:2px solid #fff;padding:3px;margin:8px 0}
+.gauge i{height:14px;background:#303030}.gauge i.on{background:var(--gold)}.gauge.done i.on{background:var(--green)}
+.field{position:relative;height:192px;border:4px solid #fff;border-radius:10px;overflow:hidden;background-color:#38A838;background-image:repeating-conic-gradient(#2F962F 0 25%,#38A838 0 50%);background-size:40px 40px}
+.road{position:absolute;left:0;right:0;top:108px;height:60px;background:#C89850;border-block:4px solid #A87830}
+.field svg{position:absolute;image-rendering:pixelated}
+.hero{top:100px;left:calc(10px + (100% - 140px) * var(--p,0));transition:left 1.2s ease-out}
+.hero .fB{opacity:0}
+.walking .hero .fA{animation:fa .5s steps(1) infinite}.walking .hero .fB{animation:fb .5s steps(1) infinite}
+.walking .hero{animation:bob .25s steps(1) infinite alternate}
+@keyframes fa{50%{opacity:0}}@keyframes fb{0%{opacity:0}50%{opacity:1}}@keyframes bob{to{translate:0 -3px}}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stats b{display:block;font-weight:400;font-size:20px;color:var(--gold);white-space:nowrap}
+.msg{position:relative;min-height:96px;padding-bottom:20px;white-space:pre-line}
+.msg::after{content:'▼';position:absolute;right:14px;bottom:4px;font-size:13px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.menu{display:flex;flex-direction:column;padding:6px 8px}
+.opt{display:flex;align-items:center;gap:4px;min-height:44px;padding:0 6px;text-align:left;width:100%}
+.opt::before{content:'▶';width:20px;flex:none;opacity:0}
+.opt:hover::before,.opt:focus-visible::before,.opt.sel::before{opacity:1}
+.opt.sel,.opt:hover{color:var(--gold)}
+.opt.locked{color:var(--dim)}
+.opt .tag{margin-left:auto;font-size:14px}
+.chart{position:relative;height:172px;display:flex;align-items:flex-end;gap:6px;border-bottom:2px solid #fff;padding-bottom:3px;margin-top:8px}
+.col{flex:1;display:flex;flex-direction:column-reverse;align-items:center;gap:3px}
+.col i{display:block;width:min(28px,100%);height:10px;background:var(--blue)}.col.hit i{background:var(--gold)}
+.goalline{position:absolute;left:0;right:0;border-top:2px dashed var(--green);pointer-events:none}
+.labels{display:flex;gap:6px;font-size:14px;margin-top:4px}.labels span{flex:1;text-align:center}
+.bar{height:14px;border:2px solid #fff;padding:2px;flex:1}.bar i{display:block;height:100%;background:var(--green)}
+.cmd{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 10px);width:min(408px,calc(100% - 32px));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;z-index:5}
+.cmd button{min-height:60px;display:flex;align-items:center;justify-content:center;gap:2px}
+.cmd button[aria-current=page]{color:var(--gold)}
+.cmd button[aria-current=page]::before{content:'▶';animation:blink 1s steps(1) infinite}
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px);z-index:10}
+.veil[hidden]{display:none}
+.veil .win{width:min(408px,100%)}
+.stepper{display:flex;align-items:center;justify-content:center;gap:16px;margin:12px 0}
+.sq{width:56px;height:56px;border:4px solid #fff;border-radius:10px;font-size:28px}
+.note{font-size:13px;color:var(--dim);line-height:1.5}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <main id="view" aria-live="off">
+    <div class="win">ゆうしゃは めをさました…</div>
+  </main>
+</div>
+<nav class="cmd win" aria-label="コマンド">
+  <button type="button" data-tab="home" aria-current="page">ぼうけん</button>
+  <button type="button" data-tab="log">きろく</button>
+  <button type="button" data-tab="titles">しょうごう</button>
+</nav>
+<div class="veil" id="veil" hidden><div class="win" id="dlg" role="dialog" aria-modal="true"></div></div>
+
+<script>
+{
+const KEY = 'aruko-v1', STRIDE = 0.7;
+const TH = [1.7, 1.15, 0.75];           // 感度 ひくい / ふつう / たかい
+const SENS = ['ひくい', 'ふつう', 'たかい'];
+const S = (() => {
+  const base = { goal: 10000, sens: 1, days: {} };
+  try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.days) return Object.assign(base, o); } catch (e) {}
+  return base;
+})();
+let saveTimer = null;
+const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }, 400); };
+
+const pad = n => String(n).padStart(2, '0');
+const keyOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const todayKey = () => keyOf(new Date());
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function lastDays(n) {
+  const out = [], base = new Date(); base.setHours(12, 0, 0, 0);
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(base); d.setDate(base.getDate() - i);
+    const k = keyOf(d); out.push({ k, d, steps: S.days[k] || 0 });
+  }
+  return out;
+}
+const need = lv => 10000 * (lv - 1) * lv;
+
+function stats() {
+  const goal = S.goal, t = S.days[todayKey()] || 0;
+  const vals = Object.values(S.days);
+  const total = vals.reduce((a, b) => a + b, 0);
+  const days = lastDays(400);
+  let i = days.length - 1, streak = 0;
+  if (days[i].steps < goal) i--;
+  while (i >= 0 && days[i].steps >= goal) { streak++; i--; }
+  let best = 0, cur = 0;
+  for (const d of days) { if (d.steps >= goal) { cur++; best = Math.max(best, cur); } else cur = 0; }
+  let lv = 1; while (total >= need(lv + 1)) lv++;
+  const bestDay = Math.max(0, ...vals);
+  const km = total * STRIDE / 1000;
+  const weekend = days.some(d => d.d.getDay() % 6 === 0 && d.steps >= goal);
+  const titles = [
+    ['いちまんぽの たびびと', '1にちで 10000ほ あるく', bestDay >= 10000],
+    ['みっかの ぼうけんしゃ', '3にち れんぞくで もくひょう たっせい', best >= 3],
+    ['なのかの けんじゃ', '7にち れんぞくで もくひょう たっせい', best >= 7],
+    ['しゅうまつの せんし', 'どにちに もくひょう たっせい', weekend],
+    ['きょりの ごうけつ', 'あわせて 42km あるく', km >= 42.195],
+    ['にまんぽの ゆうしゃ', '1にちで 20000ほ あるく', bestDay >= 20000],
+    ['みそかの てつじん', '30にち れんぞくで もくひょう たっせい', best >= 30],
+    ['ひゃっきろの はしゃ', 'あわせて 100km あるく', km >= 100],
+    ['ひゃくまんぽの でんせつ', 'あわせて 1000000ほ あるく', total >= 1e6]
+  ].map(([name, cond, got]) => ({ name, cond, got }));
+  return { goal, t, ratio: Math.min(t / goal, 1), pct: Math.round(t / goal * 100), total, streak, lv,
+    lvp: (total - need(lv)) / (need(lv + 1) - need(lv)), toNext: need(lv + 1) - total, titles };
+}
+
+/* ---------- 歩数センサー（加速度の山を数える） ---------- */
+let sensing = false, gotEvent = false, noSensor = false, wakeLock = null;
+let sm = 9.8, avg = 9.8, above = false, lastStep = 0, notice = '';
+
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity;
+  if (!a || a.x == null) return;
+  gotEvent = true;
+  const m = Math.hypot(a.x, a.y, a.z);
+  sm = sm * 0.75 + m * 0.25;
+  avg = avg * 0.97 + m * 0.03;
+  const d = sm - avg, th = TH[S.sens], now = performance.now();
+  if (!above && d > th) {
+    above = true;
+    if (now - lastStep > 300) { lastStep = now; addSteps(1); }
+  } else if (above && d < th * 0.3) above = false;
+}
+
+async function keepAwake() {
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { wakeLock = null; }
+}
+
+async function startSensing() {
+  notice = '';
+  try {
+    if (!('DeviceMotionEvent' in window)) throw new Error('none');
+    if (typeof DeviceMotionEvent.requestPermission === 'function') {
+      const r = await DeviceMotionEvent.requestPermission();
+      if (r !== 'granted') { notice = 'センサーの きょかが もらえなかった。\nSafariの せっていを たしかめよう。'; render(); return; }
+    }
+  } catch (e) { return giveUp(); }
+  window.addEventListener('devicemotion', onMotion);
+  sensing = true; gotEvent = false;
+  keepAwake();
+  render();
+  setTimeout(() => { if (sensing && !gotEvent) giveUp(); }, 2500);
+}
+function giveUp() {
+  stopSensing(true);
+  noSensor = true;
+  notice = 'ここでは センサーが つかえない。\n「ためしに あるく」で うごきを みよう。';
+  render();
+}
+function stopSensing(quiet) {
+  window.removeEventListener('devicemotion', onMotion);
+  sensing = false;
+  try { wakeLock && wakeLock.release(); } catch (e) {}
+  wakeLock = null;
+  if (!quiet) render();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sensing) keepAwake(); });
+
+function addSteps(n) {
+  const before = stats();
+  const k = todayKey();
+  S.days[k] = (S.days[k] || 0) + n;
+  save();
+  const after = stats();
+  if (after.lv > before.lv) event = 'レベルが あがった！\nゆうしゃは Lv ' + after.lv + ' に なった。';
+  const got = after.titles.find((t, i) => t.got && !before.titles[i].got);
+  if (got) event = 'しょうごう「' + got.name + '」を\nてにいれた！';
+  if (before.t < before.goal && after.t >= after.goal) event = 'もくひょうを たっせいした！\nゆうしゃの あしどりは かるい。';
+  if (tab === 'home') paintHome(after);
+}
+
+/* ---------- 画面 ---------- */
+let tab = 'home', event = '', lastMsg = '', typer = null, selTitle = 0, monthly = false;
+const view = document.getElementById('view');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const pix = (list, scale) => list.map(([x, y, w, h, c]) => `<rect x="${x * scale}" y="${y * scale}" width="${w * scale}" height="${h * scale}" fill="${c}"/>`).join('');
+const SK = '#F8C8A0', AR = '#3050F8', LF = '#186818';
+const HERO = [[2,0,8,3,AR],[5,0,2,1,'#F8D030'],[3,3,6,3,SK],[4,4,1,1,'#000'],[7,4,1,1,'#000'],[2,6,8,4,'#E04040'],[2,9,8,1,'#F8D030'],[0,6,2,3,SK],[10,6,2,3,SK]];
+const LEG_A = [[3,10,2,3,AR],[7,10,2,3,AR],[2,13,3,1,'#fff'],[7,13,3,1,'#fff']];
+const LEG_B = [[2,10,2,3,AR],[8,10,2,3,AR],[1,13,3,1,'#fff'],[8,13,3,1,'#fff']];
+const TREE = [[5,9,2,5,'#704020'],[2,2,8,7,LF],[1,4,10,4,LF],[4,0,4,2,LF],[3,3,2,2,'#28A028']];
+const FLAG = [[1,0,1,16,'#fff'],[2,0,5,4,'#E04040'],[3,1,2,2,'#F8D030']];
+const svg = (w, h, body, style, label) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="${style}" shape-rendering="crispEdges" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${body}</svg>`;
+
+function homeHTML(s) {
+  const date = new Date();
+  return `
+  <div class="win">
+    <div class="row"><span>ゆうしゃ</span><span>${date.getMonth() + 1}月${date.getDate()}日　<span class="gold" id="lv">Lv ${s.lv}</span></span></div>
+    <div class="row"><span class="s16">きょうの ほすう</span><span><span class="big" id="steps">${s.t}</span> ほ</span></div>
+    <div class="gauge" id="gauge" role="img" aria-label="たっせいりつ">${'<i></i>'.repeat(20)}</div>
+    <div class="row s16"><button type="button" data-act="goal" style="min-height:44px">もくひょう <span id="goalv">${s.goal}</span>ほ ▸</button><span id="pct">${s.pct}%</span></div>
+  </div>
+  <div class="field ${sensing ? 'walking' : ''}" id="field" style="--p:${s.ratio}">
+    <div class="road"></div>
+    ${svg(60, 70, pix(TREE, 5), 'left:18px;top:14px')}
+    ${svg(60, 70, pix(TREE, 5), 'right:70px;top:4px')}
+    ${svg(40, 80, pix(FLAG, 5), 'right:12px;top:74px', 'ゴールのはた')}
+    ${svg(60, 70, pix(HERO, 5) + `<g class="fA">${pix(LEG_A, 5)}</g><g class="fB">${pix(LEG_B, 5)}</g>`, '', 'ゆうしゃ').replace('<svg', '<svg class="hero"')}
+  </div>
+  <div class="win stats s14">
+    <div>きょり<b id="km">${(s.t * STRIDE / 1000).toFixed(1)}km</b></div>
+    <div>しょうひ<b id="kcal">${Math.round(s.t * 0.04)}kcal</b></div>
+    <div>れんぞく<b id="streak">${s.streak}にち</b></div>
+  </div>
+  <div class="win msg" id="msg" aria-live="polite"></div>
+  <div class="win menu">
+    ${sensing
+      ? `<button type="button" class="opt" data-act="stop">やすむ（カウントを とめる）</button>`
+      : `<button type="button" class="opt" data-act="start">あるきはじめる</button>`}
+    ${noSensor ? `<button type="button" class="opt" data-act="demo">ためしに あるく（+500ほ）</button>` : ''}
+    <button type="button" class="opt" data-act="settings">せってい</button>
+  </div>
+  <p class="note">ページを ひらいている あいだだけ かぞえます。がめんは ついたままに なります。</p>`;
+}
+
+function paintHome(s) {
+  const $ = id => document.getElementById(id);
+  if (!$('steps')) return;
+  $('steps').textContent = s.t;
+  $('pct').textContent = s.pct + '%';
+  $('lv').textContent = 'Lv ' + s.lv;
+  $('km').textContent = (s.t * STRIDE / 1000).toFixed(1) + 'km';
+  $('kcal').textContent = Math.round(s.t * 0.04) + 'kcal';
+  $('streak').textContent = s.streak + 'にち';
+  $('field').style.setProperty('--p', s.ratio);
+  const g = $('gauge'), on = Math.round(s.ratio * 20);
+  g.classList.toggle('done', s.ratio >= 1);
+  [...g.children].forEach((c, i) => c.classList.toggle('on', i < on));
+  g.setAttribute('aria-label', 'たっせいりつ ' + s.pct + 'パーセント');
+  say(homeMessage(s));
+}
+
+function homeMessage(s) {
+  if (event) return event;
+  if (notice) return notice;
+  if (sensing) return s.t >= s.goal ? 'ゆうしゃは さらに あるきつづける…\nもくひょうは もう たっせいずみだ！' : 'ゆうしゃは あるいている…\nこのまま ゴールを めざそう！';
+  if (s.t === 0) return 'ゆうしゃは めをさました。\n「あるきはじめる」で ぼうけんに でよう！';
+  if (s.t >= s.goal) return 'もくひょうを たっせいした！\nきょうは ' + s.t + 'ほ あるいた。';
+  return 'ゆうしゃは ひとやすみ。\nあと ' + (s.goal - s.t) + 'ほで もくひょう たっせいだ。';
+}
+
+function say(text) {
+  const el = document.getElementById('msg');
+  if (!el || text === lastMsg) return;
+  lastMsg = text;
+  clearInterval(typer);
+  if (reduce) { el.textContent = text; return; }
+  let i = 0; el.textContent = '';
+  typer = setInterval(() => { i++; el.textContent = text.slice(0, i); if (i >= text.length) clearInterval(typer); }, 40);
+  if (event) setTimeout(() => { if (lastMsg === text) { event = ''; if (tab === 'home') say(homeMessage(stats())); } }, 4000);
+}
+
+function logHTML(s) {
+  const days = lastDays(28);
+  let bars;
+  if (!monthly) bars = days.slice(-7).map(d => ({ l: WD[d.d.getDay()], v: d.steps }));
+  else bars = [0, 7, 14, 21].map((o, i) => ({ l: (i + 1) + '', v: Math.round(days.slice(o, o + 7).reduce((a, d) => a + d.steps, 0) / 7) }));
+  const range = monthly ? days : days.slice(-7);
+  const total = range.reduce((a, d) => a + d.steps, 0);
+  const hits = range.filter(d => d.steps >= s.goal).length;
+  const peak = Math.max(s.goal, ...bars.map(b => b.v));
+  const unit = Math.max(1000, Math.ceil(peak / 13 / 1000) * 1000);
+  return `
+  <div style="display:flex;gap:12px">
+    <div class="win s22" style="flex:1;display:flex;align-items:center">ぼうけんの あしあと</div>
+    <div class="win menu" style="padding:4px 6px" role="group" aria-label="きかん">
+      <button type="button" class="opt s16 ${monthly ? '' : 'sel'}" data-act="week" aria-pressed="${!monthly}" style="min-height:36px">しゅう</button>
+      <button type="button" class="opt s16 ${monthly ? 'sel' : ''}" data-act="month" aria-pressed="${monthly}" style="min-height:36px">つき</button>
+    </div>
+  </div>
+  <div class="win s16">
+    <div class="row"><span>ごうけい</span><span class="gold">${total} ほ</span></div>
+    <div class="row"><span>1にち へいきん</span><span class="gold">${Math.round(total / range.length)} ほ</span></div>
+    <div class="row"><span>もくひょう たっせい</span><span class="gold">${hits} / ${range.length}にち</span></div>
+  </div>
+  <div class="win">
+    <div class="row s14"><span>${monthly ? 'さいきん4しゅう（1にち へいきん）' : 'さいきん 7にち'}</span><span style="color:var(--green)">― もくひょう</span></div>
+    <div class="chart">
+      <div class="goalline" style="bottom:${3 + Math.round(s.goal / unit) * 13 - 2}px"></div>
+      ${bars.map(b => `<div class="col ${b.v >= s.goal ? 'hit' : ''}" role="img" aria-label="${b.l} ${b.v}ほ">${'<i></i>'.repeat(Math.min(13, Math.round(b.v / unit)))}</div>`).join('')}
+    </div>
+    <div class="labels" aria-hidden="true">${bars.map(b => `<span>${b.l}</span>`).join('')}</div>
+    ${unit > 1000 ? `<div class="note" style="text-align:right">1マス = ${unit}ほ</div>` : ''}
+  </div>
+  <div class="win msg" id="msg"></div>`;
+}
+
+function titlesHTML(s) {
+  const got = s.titles.filter(t => t.got).length;
+  return `
+  <div class="win s16">
+    <div class="row"><span style="font-size:20px">ゆうしゃ <span class="gold">Lv ${s.lv}</span></span><span>しょうごう ${got} / ${s.titles.length}</span></div>
+    <div style="display:flex;align-items:center;gap:10px;margin:6px 0"><span>EXP</span><div class="bar" role="img" aria-label="けいけんち ${Math.round(s.lvp * 100)}パーセント"><i style="width:${Math.max(0, Math.min(1, s.lvp)) * 100}%"></i></div></div>
+    <div>つぎの レベルまで あと ${s.toNext}ほ</div>
+  </div>
+  <div class="win menu">
+    ${s.titles.map((t, i) => `<button type="button" class="opt ${i === selTitle ? 'sel' : ''} ${t.got ? '' : 'locked'}" data-title="${i}" aria-pressed="${i === selTitle}">${t.got ? esc(t.name) : '？？？？？？'}${t.got ? '<span class="tag">ゲット</span>' : ''}</button>`).join('')}
+  </div>
+  <div class="win msg s16" id="msg"></div>`;
+}
+
+function titleMessage(s) {
+  const t = s.titles[selTitle];
+  return (t.got ? '「' + t.name + '」を てにいれた！' : 'まだ しらない しょうごうだ。') + '\nじょうけん：' + t.cond;
+}
+
+function render() {
+  const s = stats();
+  lastMsg = '';
+  if (tab === 'home') { view.innerHTML = homeHTML(s); paintHome(s); }
+  else if (tab === 'log') {
+    view.innerHTML = logHTML(s); say(logMessage(s));
+  } else { view.innerHTML = titlesHTML(s); say(titleMessage(s)); }
+  document.querySelectorAll('.cmd button').forEach(b => { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+}
+function logMessage(s) {
+  const days = lastDays(28), range = monthly ? days : days.slice(-7);
+  const hits = range.filter(d => d.steps >= s.goal).length;
+  if (monthly) return 'さいきん 4しゅうで ' + hits + 'かい\nもくひょうを たっせいした！';
+  const best = range.reduce((b, d) => d.steps > b.steps ? d : b, { steps: 0 });
+  return best.steps ? 'この しゅうは ' + hits + 'かい もくひょうを\nたっせい！ ベストは ' + WD[best.d.getDay()] + 'ようび。' : 'まだ きろくが ない。\nさあ あるきだそう！';
+}
+
+/* ---------- ダイアログ ---------- */
+const veil = document.getElementById('veil'), dlg = document.getElementById('dlg');
+let lastFocus = null;
+function openDlg(html) {
+  lastFocus = document.activeElement;
+  dlg.innerHTML = html; veil.hidden = false;
+  const f = dlg.querySelector('button'); f && f.focus();
+}
+function closeDlg() { veil.hidden = true; dlg.innerHTML = ''; lastFocus && lastFocus.focus && lastFocus.focus(); }
+function goalDlg() {
+  openDlg(`<div style="text-align:center">1にちの もくひょうを きめよう</div>
+  <div class="stepper"><button type="button" class="sq" data-act="g-" aria-label="へらす">−</button><span class="big" id="gv" style="min-width:150px;text-align:center">${S.goal}</span><button type="button" class="sq" data-act="g+" aria-label="ふやす">＋</button></div>
+  <div class="menu" style="padding:0"><button type="button" class="opt" data-act="close">けってい</button></div>`);
+}
+function settingsDlg(confirmReset) {
+  openDlg(confirmReset
+    ? `<div>ほんとうに すべての きろくを けしますか？<br><span class="note">この そうさは もとに もどせません。</span></div>
+       <div class="menu" style="padding:8px 0 0"><button type="button" class="opt" data-act="close">いいえ</button><button type="button" class="opt" data-act="reset-yes" style="color:#FF7070">はい、けす</button></div>`
+    : `<div>センサーの びんかんさ</div>
+       <div class="menu" style="padding:4px 0" role="group" aria-label="びんかんさ">${SENS.map((n, i) => `<button type="button" class="opt ${S.sens === i ? 'sel' : ''}" data-sens="${i}" aria-pressed="${S.sens === i}">${n}</button>`).join('')}</div>
+       <p class="note">あるいても かぞえないときは「たかい」、ゆれだけで ふえるときは「ひくい」に。</p>
+       <div class="menu" style="padding:0"><button type="button" class="opt" data-act="reset">きろくを ぜんぶ けす</button><button type="button" class="opt" data-act="close">とじる</button></div>`);
+}
+
+/* ---------- 操作 ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) { if (e.target === veil) { closeDlg(); render(); } return; }
+  if (b.dataset.tab) { tab = b.dataset.tab; render(); scrollTo(0, 0); return; }
+  if (b.dataset.title) { selTitle = +b.dataset.title; render(); return; }
+  if (b.dataset.sens) { S.sens = +b.dataset.sens; save(); settingsDlg(false); return; }
+  const a = b.dataset.act;
+  if (a === 'start') startSensing();
+  else if (a === 'stop') stopSensing();
+  else if (a === 'demo') addSteps(500);
+  else if (a === 'goal') goalDlg();
+  else if (a === 'g-' || a === 'g+') { S.goal = Math.min(50000, Math.max(1000, S.goal + (a === 'g+' ? 1000 : -1000))); save(); document.getElementById('gv').textContent = S.goal; }
+  else if (a === 'settings') settingsDlg(false);
+  else if (a === 'reset') settingsDlg(true);
+  else if (a === 'reset-yes') { S.days = {}; save(); closeDlg(); render(); }
+  else if (a === 'close') { closeDlg(); render(); }
+  else if (a === 'week' || a === 'month') { monthly = a === 'month'; render(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !veil.hidden) { closeDlg(); render(); } });
+setInterval(() => { if (tab === 'home' && !sensing) paintHome(stats()); }, 60000); // 日付が変わったとき用
+
+render();
+}
+</script>
+</body>
+</html>
